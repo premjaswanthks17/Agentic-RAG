@@ -7,13 +7,12 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 class Settings(BaseSettings):
     app_name: str = "Agentic RAG"
     app_env: str = "agent"
-    openai_api_key: str = "" 
     tavily_api_key: str = ""
     pinecone_api_key: str = ""
     pinecone_index_name: str = "fde-it-support-rag"
     pinecone_namespace: str = "company-it-kb"
-    embedding_model: str = "text-embedding-3-small"
-    openai_model: str = "gpt-4o-mini"
+    embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+    chat_model: str = "Qwen/Qwen2.5-0.5B-Instruct"
     top_k: int = 4 #max chuck retrive
     max_retries: int = 1 #loop condition
     admin_api_key: str = "change-me" #authentication that only admin can use

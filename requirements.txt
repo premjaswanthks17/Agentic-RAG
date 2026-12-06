@@ -7,13 +7,14 @@ pydantic-settings
 langgraph==1.2.25
 langchain-core
 langchain-community
-langchain-openai
+langchain-huggingface
 langchain-tavily
 langchain-pinecone
 langchain-text-splitters
 
 pinecone
-openai
+
+sentence-transformers
 
 pypdf
 python-docx
