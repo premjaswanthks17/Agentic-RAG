@@ -1,6 +1,7 @@
 import unittest
 from unittest.mock import patch
 
+from langchain_core.exceptions import OutputParserException
 from langchain_core.messages import AIMessage
 
 from app.rag.state import RouteDecision
@@ -44,6 +45,26 @@ class WorkflowTests(unittest.TestCase):
                     "search_web",
                 )
         mock_structured.assert_not_called()
+
+    @patch("app.rag.workflow.structured_output")
+    def test_google_product_question_routes_to_web(self, mock_structured):
+        state = {"question": "What is Google Ads?", "trace": []}
+
+        result = route_question(state)
+
+        self.assertEqual(result["source_used"], "web")
+        mock_structured.assert_not_called()
+
+    @patch("app.rag.workflow.structured_output")
+    def test_invalid_router_output_falls_back_to_private_kb(self, mock_structured):
+        mock_structured.side_effect = OutputParserException("invalid route")
+        state = {"question": "Can you explain this issue?", "trace": []}
+
+        with self.assertLogs("app.rag.workflow", level="WARNING"):
+            result = route_question(state)
+
+        self.assertEqual(result["source_used"], "kb")
+        self.assertIn("invalid", result["trace"][-1])
 
 
 if __name__ == "__main__":

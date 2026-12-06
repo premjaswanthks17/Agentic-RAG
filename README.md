@@ -11,8 +11,12 @@ and returns the answer with source citations and a workflow trace.
 - Use local Hugging Face models for embeddings and chat:
   - Embeddings: [`sentence-transformers/all-MiniLM-L6-v2`](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) (384 dimensions).
   - Chat: [`Qwen/Qwen2.5-0.5B-Instruct`](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct).
+<<<<<<< HEAD
 - Route time-sensitive questions (for example, latest news or service outages) to
   Tavily web search.
+=======
+- Route time-sensitive and public vendor/product questions to Tavily web search.
+>>>>>>> 7b18247 (finally ready)
 - Store chat audit records in SQLite.
 
 Model inference runs locally after the models are downloaded. Pinecone vector
@@ -100,7 +104,12 @@ Accepts a multipart file upload and requires the `X-Admin-Key` header.
 
 ## Workflow
 
+<<<<<<< HEAD
 1. Route greetings directly and time-sensitive questions to web search.
+=======
+1. Route greetings directly and time-sensitive or public vendor/product questions
+   to web search.
+>>>>>>> 7b18247 (finally ready)
 2. For other questions, retrieve relevant private knowledge-base chunks.
 3. Grade the retrieved evidence; search the web if it is insufficient.
 4. Generate a response and return its source, citations, and trace.

@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     chat_model: str = "Qwen/Qwen2.5-0.5B-Instruct"
     top_k: int = 4 #max chuck retrive
     max_retries: int = 1 #loop condition
-    admin_api_key: str = "change-me" #authentication that only admin can use
+    admin_api_key: str = "" #authentication that only admin can use
     audit_db_path: str = str(BASE_DIR / "data" / "audit.db") #save all conversation between rag
     upload_dir: str = str(BASE_DIR / "uploads") #store the uploaded documents
     sample_kb_dir: str = str(BASE_DIR / "data" / "sample_kb")

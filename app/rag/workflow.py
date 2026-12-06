@@ -1,5 +1,6 @@
 import logging
 from typing import Literal, TypeVar
+from langchain_core.exceptions import OutputParserException
 from langchain_core.output_parsers import PydanticOutputParser
 from langchain_huggingface import ChatHuggingFace, HuggingFacePipeline
 from langchain_tavily import TavilySearch
@@ -78,12 +79,45 @@ def requires_web_search(question: str) -> bool:
         "new release",
         "release notes",
         "announced",
+        "google",
+        "microsoft",
+        "teams",
+        "office 365",
+        "microsoft 365",
+        "google workspace",
+        "google ads",
+        "azure",
+        "aws",
+        "apple",
+        "zoom",
+        "slack",
+    )
+    return any(cue in normalized for cue in cues)
+
+
+def is_private_it_question(question: str) -> bool:
+    normalized = " ".join(question.casefold().split())
+    cues = (
+        "company",
+        "internal",
+        "vpn",
+        "password",
+        "mfa",
+        "2fa",
+        "laptop",
+        "help desk",
+        "it support",
+        "printer",
+        "wifi",
+        "wi-fi",
+        "software access",
     )
     return any(cue in normalized for cue in cues)
 
 
 def route_question(state: AgentState):
     question = state["question"].strip().casefold().strip(" \t\n!.,?")
+    trace_message: str | None = None
     if question in {
         "hi",
         "hello",
@@ -96,10 +130,13 @@ def route_question(state: AgentState):
         "good evening",
     }:
         route = "direct"
+    elif is_private_it_question(state["question"]):
+        route = "kb"
     elif requires_web_search(state["question"]):
         route = "web"
     else:
-        decision = structured_output(RouteDecision, f"""
+        try:
+            decision = structured_output(RouteDecision, f"""
 You route messages for an enterprise IT support assistant.
 Use kb for questions about company IT policies, VPN, password reset, MFA, laptop setup,
 software access, security, email, devices, troubleshooting, or technology support.
@@ -107,8 +144,16 @@ Use direct only for greetings, thanks, or casual chat that needs no company know
 Question: {state['question']}
 Return valid JSON like {{"route":"kb"}}.
 """)
-        route = decision.route
-    return {"source_used": route, "trace": add_trace(state, f"Router → {route.upper()}")}
+            route = decision.route
+            trace_message = f"Router → {route.upper()}"
+        except OutputParserException:
+            logger.warning("Local router returned an invalid route; using private KB fallback")
+            route = "kb"
+            trace_message = "Router output invalid → private KB fallback"
+    return {
+        "source_used": route,
+        "trace": add_trace(state, trace_message or f"Router → {route.upper()}"),
+    }
 
 
 def route_after_router(state: AgentState) -> Literal["retrieve_kb", "direct_answer", "search_web"]:
@@ -124,14 +169,20 @@ def retrieve_kb(state: AgentState):
 
 def grade_kb(state: AgentState):
     context = "\n\n".join(f"Source: {d.metadata.get('source','unknown')}\n{d.page_content}" for d in state["kb_docs"])
-    grade = structured_output(EvidenceGrade, f"""
+    try:
+        grade = structured_output(EvidenceGrade, f"""
 You grade evidence for an enterprise IT support assistant.
 Question: {state['question']}
 Private company KB evidence:\n{context}
 Return good only if the evidence is sufficient to answer confidently and specifically.
 Otherwise return weak. JSON: {{"grade":"good"}} or {{"grade":"weak"}}.
 """)
-    return {"kb_grade": grade.grade, "trace": add_trace(state, f"KB evidence grade → {grade.grade.upper()}")}
+        trace_message = f"KB evidence grade → {grade.grade.upper()}"
+    except OutputParserException:
+        logger.warning("Local KB grader returned an invalid grade; treating evidence as weak")
+        grade = EvidenceGrade(grade="weak")
+        trace_message = "KB grader output invalid → fail closed to web"
+    return {"kb_grade": grade.grade, "trace": add_trace(state, trace_message)}
 
 def after_kb(state: AgentState) -> Literal["generate_from_kb", "search_web"]:
     return "generate_from_kb" if state["kb_grade"] == "good" else "search_web"
@@ -156,13 +207,19 @@ def search_web(state: AgentState):
     }
 
 def grade_web(state: AgentState):
-    grade = structured_output(EvidenceGrade, f"""
+    try:
+        grade = structured_output(EvidenceGrade, f"""
 Question: {state['question']}
 Web evidence:\n{state['web_results']}
 Return good if the evidence is sufficient and directly relevant; otherwise weak.
 Return valid JSON like {{"grade":"good"}}.
 """)
-    return {"web_grade": grade.grade, "trace": add_trace(state, f"Web evidence grade → {grade.grade.upper()}")}
+        trace_message = f"Web evidence grade → {grade.grade.upper()}"
+    except OutputParserException:
+        logger.warning("Local web grader returned an invalid grade; treating evidence as weak")
+        grade = EvidenceGrade(grade="weak")
+        trace_message = "Web grader output invalid → fail closed"
+    return {"web_grade": grade.grade, "trace": add_trace(state, trace_message)}
 
 def after_web(state: AgentState) -> Literal["generate_from_web", "rewrite_query", "insufficient"]:
     if state["web_grade"] == "good":
