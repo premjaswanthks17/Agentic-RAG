@@ -22,7 +22,11 @@ def llm():
         local_pipeline = HuggingFacePipeline.from_model_id(
             model_id=settings.chat_model,
             task="text-generation",
-            pipeline_kwargs={"max_new_tokens": 384, "do_sample": False},
+            pipeline_kwargs={
+                "max_new_tokens": 384,
+                "do_sample": False,
+                "return_full_text": False,
+            },
         )
         _llm = ChatHuggingFace(llm=local_pipeline)
     return _llm
@@ -54,7 +58,21 @@ def add_trace(state: AgentState, message: str):
     return [*state.get("trace", []), message]
 
 def route_question(state: AgentState):
-    decision = structured_output(RouteDecision, f"""
+    question = state["question"].strip().casefold().strip(" \t\n!.,?")
+    if question in {
+        "hi",
+        "hello",
+        "hey",
+        "thanks",
+        "thank you",
+        "thanks a lot",
+        "good morning",
+        "good afternoon",
+        "good evening",
+    }:
+        decision = RouteDecision(route="direct")
+    else:
+        decision = structured_output(RouteDecision, f"""
 You route messages for an enterprise IT support assistant.
 Use kb for questions about company IT policies, VPN, password reset, MFA, laptop setup,
 software access, security, email, devices, troubleshooting, or technology support.
