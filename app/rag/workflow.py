@@ -57,6 +57,31 @@ def web_search_tool():
 def add_trace(state: AgentState, message: str):
     return [*state.get("trace", []), message]
 
+
+def requires_web_search(question: str) -> bool:
+    normalized = " ".join(question.casefold().split())
+    cues = (
+        "latest",
+        "current",
+        "currently",
+        "recent",
+        "recently",
+        "today",
+        "yesterday",
+        "this week",
+        "right now",
+        "outage",
+        "status page",
+        "service status",
+        "news",
+        "new update",
+        "new release",
+        "release notes",
+        "announced",
+    )
+    return any(cue in normalized for cue in cues)
+
+
 def route_question(state: AgentState):
     question = state["question"].strip().casefold().strip(" \t\n!.,?")
     if question in {
@@ -70,7 +95,9 @@ def route_question(state: AgentState):
         "good afternoon",
         "good evening",
     }:
-        decision = RouteDecision(route="direct")
+        route = "direct"
+    elif requires_web_search(state["question"]):
+        route = "web"
     else:
         decision = structured_output(RouteDecision, f"""
 You route messages for an enterprise IT support assistant.
@@ -80,10 +107,16 @@ Use direct only for greetings, thanks, or casual chat that needs no company know
 Question: {state['question']}
 Return valid JSON like {{"route":"kb"}}.
 """)
-    return {"source_used": decision.route, "trace": add_trace(state, f"Router → {decision.route.upper()}")}
+        route = decision.route
+    return {"source_used": route, "trace": add_trace(state, f"Router → {route.upper()}")}
 
-def route_after_router(state: AgentState) -> Literal["retrieve_kb", "direct_answer"]:
-    return "retrieve_kb" if state["source_used"] == "kb" else "direct_answer"
+
+def route_after_router(state: AgentState) -> Literal["retrieve_kb", "direct_answer", "search_web"]:
+    return {
+        "kb": "retrieve_kb",
+        "direct": "direct_answer",
+        "web": "search_web",
+    }[state["source_used"]]
 
 def retrieve_kb(state: AgentState):
     docs = get_retriever().invoke(state["current_query"])
@@ -204,7 +237,9 @@ def build_graph():
 
     graph.add_edge(START, "route_question")
     graph.add_conditional_edges("route_question", route_after_router, {
-        "retrieve_kb": "retrieve_kb", "direct_answer": "direct_answer"
+        "retrieve_kb": "retrieve_kb",
+        "direct_answer": "direct_answer",
+        "search_web": "search_web",
     })
     graph.add_edge("retrieve_kb", "grade_kb")
     graph.add_conditional_edges("grade_kb", after_kb, {
